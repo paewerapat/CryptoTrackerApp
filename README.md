@@ -1,56 +1,128 @@
-# Welcome to your Expo app 👋
+# Crypto Tracker Application
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+แอปพลิเคชันติดตามราคาเหรียญคริปโต สร้างด้วย React Native + TypeScript
+ดึงข้อมูลแบบ real-time จาก CoinGecko API พร้อมระบบ Favorites ที่บันทึกลงเครื่อง
 
-## Get started
+---
 
-1. Install dependencies
+## Features
 
-   ```bash
-   npm install
-   ```
+- **Home (List):** แสดงรายชื่อเหรียญด้วย `FlatList` (โลโก้, ชื่อ, ราคา, % เปลี่ยนแปลง 24h)
+- **Pull-to-Refresh:** ลากหน้าจอลงเพื่อโหลดข้อมูลใหม่
+- **Infinite Scroll:** โหลดเหรียญเพิ่มอัตโนมัติเมื่อเลื่อนถึงล่างสุด (pagination)
+- **Detail:** ข้อมูลเชิงลึก — Market Cap, High/Low 24h, ranking ฯลฯ
+- **Favorites:** กดหัวใจในหน้า Detail เพื่อบันทึก เหรียญที่บันทึกจะขึ้นหัวใจแดงในหน้า Home และคงอยู่หลังปิด-เปิดแอป (AsyncStorage)
 
-2. Start the app
+---
 
-   ```bash
-   npx expo start
-   ```
+## Tech Stack
 
-In the output, you'll find options to open the app in a
+| ส่วน              | เทคโนโลยี                                             |
+| ----------------- | ----------------------------------------------------- |
+| Framework         | React Native                                          |
+| Language          | TypeScript (strict mode)                              |
+| Navigation        | `@react-navigation/native`, `@react-navigation/stack` |
+| Persistence       | `@react-native-async-storage/async-storage`           |
+| State (Favorites) | React Context API                                     |
+| Data Source       | [CoinGecko API](https://www.coingecko.com/en/api)     |
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+---
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## Getting Started
 
-## Get a fresh project
-
-When you're ready, run:
+> ต้องมี Node.js ≥ 18 และ environment สำหรับ React Native ([ดูคู่มือ](https://reactnative.dev/docs/environment-setup))
 
 ```bash
-npm run reset-project
+# 1. ติดตั้ง dependencies
+npm install
+
+# 2. (iOS) ติดตั้ง pods
+cd ios && pod install && cd ..
+
+# 3. รัน
+npm run ios       # หรือ
+npm run android
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+ไม่ต้องตั้งค่า API key — CoinGecko public endpoint ใช้ได้เลย
 
-### Other setup steps
+---
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## Project Structure
 
-## Learn more
+```
+src/
+├── api/
+│   ├── client.ts            # base fetch wrapper + error handling
+│   └── coingecko.ts         # API functions (getCoins, getCoinDetail)
+├── navigation/
+│   ├── AppNavigator.tsx     # Stack navigator
+│   └── types.ts             # navigation param types
+├── screens/
+│   ├── HomeScreen.tsx
+│   └── DetailScreen.tsx
+├── components/
+│   ├── CoinListItem.tsx     # row component (memoized)
+│   ├── FavoriteButton.tsx
+│   ├── ListFooter.tsx       # loading spinner ตอน load more
+│   └── ErrorView.tsx        # error + retry UI
+├── context/
+│   └── FavoritesContext.tsx # favorites state + AsyncStorage sync
+├── hooks/
+│   ├── useCoins.ts          # fetch + pagination + refresh logic
+│   └── useCoinDetail.ts
+├── types/
+│   └── coin.ts              # domain types
+└── utils/
+    └── format.ts            # format ราคา, %, market cap
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+แนวคิด: แยกเป็น layer ชัดเจน — **api** (สื่อสารกับภายนอก) → **hooks** (business logic / state) → **screens & components** (UI) โดย UI ไม่รู้จัก fetch โดยตรง เรียกผ่าน hook เท่านั้น
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+---
 
-## Join the community
+## Architecture Decisions
 
-Join our community of developers creating universal apps.
+ส่วนนี้อธิบายเหตุผลเบื้องหลังการตัดสินใจ (ไว้ใช้ตอบตอนสัมภาษณ์)
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+### 1. ทำไมใช้ Context สำหรับ Favorites ไม่ใช่ Redux
+
+Scope ของ shared state มีแค่ list ของ favorite IDs ก้อนเดียว การใช้ Redux จะ over-engineer
+Context + custom hook (`useFavorites`) เพียงพอและอ่านง่ายกว่า
+_ถ้า app โตขึ้น_ (มี user, settings, หลาย domain) จะย้ายไป Zustand/Redux Toolkit
+
+### 2. AsyncStorage เป็น source of truth
+
+โหลด favorites เข้า Context ครั้งเดียวตอน app start ทุกการ toggle จะอัปเดต
+ทั้ง state (สำหรับ re-render ทันที) และ AsyncStorage (สำหรับ persist) พร้อมกันแบบ optimistic
+→ ทำให้หัวใจ sync ทุกหน้าจอทันที โดยไม่ต้อง re-read storage
+
+### 3. ส่งแค่ `coinId` ผ่าน navigation
+
+หน้า Detail fetch ข้อมูลเองจาก ID เพื่อให้ได้ข้อมูล fresh และครบ (detail endpoint
+มี field มากกว่า list) แลกกับการมี loading state เพิ่มหนึ่งจุด ซึ่งจัดการไว้แล้ว
+
+### 4. การแยก fetch logic ออกเป็น hook
+
+`useCoins` ครอบ logic ทั้งหมดของ list (page, hasMore, refreshing, loadingMore,
+error) ทำให้ `HomeScreen` เหลือแค่ประกอบ UI — ทดสอบ logic แยกได้ และ reuse ได้
+
+---
+
+## Edge Cases ที่จัดการไว้
+
+- **กัน fetch ซ้อน:** `onEndReached` ยิงรัว → guard ด้วย flag `loadingMore` / `refreshing`
+- **หน้าสุดท้าย:** หยุดยิงเมื่อ API คืนน้อยกว่า `per_page` (`hasMore = false`)
+- **Rate limit (429):** CoinGecko free tier จำกัด → แสดง error พร้อมปุ่ม retry
+- **รูปโหลดไม่ขึ้น:** มี fallback / placeholder
+- **Empty & error state:** ทั้งหน้า Home และ Detail มี UI แยกชัด ไม่ค้างหน้าขาว
+
+---
+
+## สิ่งที่จะทำต่อถ้ามีเวลา (Out of Scope)
+
+- Unit test สำหรับ `useCoins` และ `FavoritesContext` ด้วย React Native Testing Library
+- หน้า Favorites แยก (filter เฉพาะที่บันทึก)
+- กราฟราคาในหน้า Detail (sparkline)
+- Debounce / cache layer ลดการเรียก API
+- Dark mode
